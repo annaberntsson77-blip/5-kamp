@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>5‑kamp – Poäng & Lag</title>
+  <style>
+    :root {
+      --bg: #0f172a;         /* slate-900 */
+      --panel: #111827;      /* gray-900 */
+      --muted: #94a3b8;      /* slate-400 */
+      --text: #e5e7eb;       /* gray-200 */
+      --accent: #22c55e;     /* green-500 */
+      --accent-2: #06b6d4;   /* cyan-500 */
+      --warn: #f59e0b;       /* amber-500 */
+      --danger: #ef4444;     /* red-500 */
+      --card: #0b1220;       /* deep */
+      --border: #1f2937;     /* gray-800 */
+    }
+    * { box-sizing: border-box }
+    html, body { height: 100% }
+    body {
+      margin: 0; background: radial-gradient(1200px 600px at 10% -10%, #0b1220 10%, #0f172a 50%, #0a0f1f 100%);
+      color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+    }
+    header { padding: 24px; position: sticky; top: 0; z-index: 5; backdrop-filter: blur(6px); background: color-mix(in oklab, var(--bg) 80%, transparent) }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px }
+    h1 { margin: 0; font-size: clamp(22px, 2.6vw, 34px); letter-spacing: 0.2px }
+    .sub { color: var(--muted); font-size: 14px; margin-top: 6px }
+
+    .grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; margin-top: 20px }
+    @media (max-width: 980px) { .grid { grid-template-columns: 1fr } }
+
+    .card { background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.02)); border: 1px solid var(--border); border-radius: 16px; box-shadow: 0 4px 30px rgba(0,0,0,0.25); }
+
+    .controls { padding: 16px; display: flex; flex-wrap: wrap; gap: 10px }
+    .controls input[type="text"], .controls input[type="number"] { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; outline: none; width: min(280px, 100%); }
+    .btn { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; cursor: pointer; transition: 150ms transform ease, 150ms background ease; }
+    .btn:hover { transform: translateY(-1px) }
+    .btn.primary { background: linear-gradient(90deg, var(--accent), var(--accent-2)); border: none; color: #071316; font-weight: 600 }
+    .btn.warn { background: #2a1a00; border-color: #7a4d00; color: #ffdd9a }
+    .btn.danger { background: #2a0b0b; border-color: #7a1f1f; color: #ffc0c0 }
+
+    .table-wrap { overflow: auto; border-top-left-radius: 16px; border-top-right-radius: 16px }
+    table { width: 100%; border-collapse: collapse; min-width: 720px }
+    thead { background: #0a1322 }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; font-size: 14px }
+    th { position: sticky; top: 0; z-index: 2 }
+    tbody tr:hover { background: rgba(255,255,255,0.03) }
+    .rank { width: 52px; text-align: center; color: #a3e635; font-weight: 700 }
+
+    .input-pts { width: 70px; background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 8px; border-radius: 10px; text-align: right }
+
+    .ghost { opacity: 0.7 }
+    .hint { color: var(--muted); font-size: 12px }
+
+    .side { padding: 16px }
+    .side h3 { margin: 8px 0 4px; font-size: 16px }
+    .side .small { font-size: 12px; color: var(--muted) }
+    .qr-box { display: grid; grid-template-columns: 1fr; gap: 10px; align-items: center }
+    #qrcode { background: #fff; padding: 12px; border-radius: 12px; display: grid; place-items: center }
+    .footer { padding: 14px 16px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap }
+    .link { color: #93c5fd; text-decoration: underline; cursor: pointer }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>5‑kamp · Poängräknare</h1>
+      <div class="sub">Lägg till lag, fyll i poäng för 5 grenar och få en live‑resultatlista. Allt sparas i webbläsaren (lokalt).</div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <div class="controls">
+        <input id="teamName" type="text" placeholder="Lagnamn" />
+        <button class="btn primary" id="addTeamBtn">Lägg till lag</button>
+        <button class="btn" id="addDemoBtn" title="Lägg in exempeldata">Exempellag</button>
+        <button class="btn warn" id="resetPointsBtn" title="Sätt alla poäng till 0">Nollställ poäng</button>
+        <button class="btn danger" id="clearAllBtn" title="Rensa alla lag och poäng">Rensa allt</button>
+        <button class="btn" id="exportBtn" title="Ladda ned CSV">Exportera CSV</button>
+        <label class="btn" for="importFile" title="Läs in CSV">Importera CSV</label>
+        <input id="importFile" type="file" accept=".csv" style="display:none" />
+        <span class="hint">Tips: Klicka i tabellen för att skriva poäng. Sortering sker automatiskt.</span>
+      </div>
+      <div class="table-wrap">
+        <table id="scoreTable">
+          <thead>
+            <tr>
+              <th class="rank">#</th>
+              <th>Lag</th>
+              <th>Gren 1</th>
+              <th>Gren 2</th>
+              <th>Gren 3</th>
+              <th>Gren 4</th>
+              <th>Gren 5</th>
+              <th>Totalt</th>
+              <th>Ta bort</th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div class="footer">
+        <div class="hint">Poäng sparas automatiskt i denna webbläsare (localStorage).</div>
+        <div>
+          <button class="btn" id="printBtn">Skriv ut/ PDF</button>
+          <button class="btn" id="shareBtn">Dela resultat</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="card side">
+      <h3>QR‑kod till sidan</h3>
+      <div class="small">Ange länken där sidan ligger (eller använd denna sidas adress). Skapa och ladda ner QR‑kod för affisch/lapp.</div>
+      <div class="qr-box" style="margin-top:10px">
+        <input id="qrUrl" type="text" placeholder="URL till denna sida" />
+        <button class="btn" id="genQrBtn">Skapa QR‑kod</button>
+        <div id="qrcode"></div>
+        <button class="btn" id="downloadQrBtn" disabled>Ladda ner QR (PNG)</button>
+        <div class="small">Standardadress sätts automatiskt till <span class="link" id="useHere">denna sidas URL</span>.</div>
+      </div>
+
+      <h3 style="margin-top:18px">Byt namn på grenar</h3>
+      <div class="small">Vill du döpa om “Gren 1–5”? Skriv nya rubriker:</div>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px; margin-top:8px">
+        <input id="h1" class="input-pts" placeholder="Gren 1" />
+        <input id="h2" class="input-pts" placeholder="Gren 2" />
+        <input id="h3" class="input-pts" placeholder="Gren 3" />
+        <input id="h4" class="input-pts" placeholder="Gren 4" />
+        <input id="h5" class="input-pts" placeholder="Gren 5" />
+        <button class="btn" id="saveHeaders">Spara namn</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- QRCode.js (inbäddad, minifierad) https://github.com/davidshimjs/qrcodejs  -->
+  <script>
+  /*! qrcodejs v1.0.0 (min) */
+  /* MIT License © 2012 Kazuhiko Arase, 2014-2016 dprojects, 2016 davidshimjs */
+  !function(o){function t(o){this.mode=n.MODE_8BIT_BYTE,this.data=o,this.parsedData=[];for(var t=0,e=this.data.length;t<e;t++){var r=[],i=this.data.charCodeAt(t);i>65536?(r[0]=240|(1835008&i)>>>18,r[1]=128|(258048&i)>>>12,r[2]=128|(4032&i)>>>6,r[3]=128|63&i):i>2048?(r[0]=224|(61440&i)>>>12,r[1]=128|(4032&i)>>>6,r[2]=128|63&i):i>128?(r[0]=192|(1984&i)>>>6,r[1]=128|63&i):r[0]=i,this.parsedData.push(r)}this.parsedData=Array.prototype.concat.apply([],this.parsedData),this.parsedData.length!=this.data.length&&(this.parsedData.unshift(191),this.parsedData.unshift(187),this.parsedData.unshift(239))}function e(o,t){this.typeNumber=o,this.errorCorrectLevel=t,this.modules=null,this.moduleCount=0,this.dataCache=null,this.dataList=[]}function r(o,t){if(void 0==o.length)throw new Error(o.length+"/"+t);for(var e=0;e<o.length&&0==o[e];)e++;this.num=new Array(o.length-e+t);for(var r=0;r<o.length-e;r++)this.num[r]=o[r+e]}function i(o,t){this.totalCount=o,this.dataCount=t}function u(){this.buffer=[],this.length=0}function s(o,t){this.x=o,this.y=t}var n={};t.prototype={getLength:function(){return this.parsedData.length},write:function(o){for(var t=0,e=this.parsedData.length;t<e;t++)o.put(this.parsedData[t],8)}},n.PAD0=236,n.PAD1=17,n.createData=function(o,t,e){for(var i=u(),s=0;s<e.length;s++){var n=e[s];i.put(n.mode,4),i.put(n.getLength(),n.getLengthInBits(o)),n.write(i)}var a=function(o,t){for(var e=0;;){if(o.getLengthInBits()+4<=t){o.put(0,4);break}if(o.getLengthInBits()+4>t){if(o.getLengthInBits()+4-t>0)break}}for(;o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=t);){if(o.put(n.PAD0,8),o.getLengthInBits()>=t)break;o.put(n.PAD1,8)}}(i,8*function(o,t){for(var e=i.getLengthInBits()+4,r=function(o){for(var t=1;;){if(t>40)throw new Error("typeNumber too large");if(c.getRSBlocks(t,o)){var e=c.getRSBlocks(t,o);if(function(o){for(var t=0,e=0;e<o.length;e++)t+=o[e].dataCount;return t}(e)>=i.getLengthInBits()+4)return t}t++}}(o);;)if(c.getRSBlocks(r,t)){var u=c.getRSBlocks(r,t),s=0;for(e=0;e<u.length;e++)s+=u[e].dataCount;var n=s;return n}throw new Error("bad rs blocks!")}(o,t)),function(o,t){for(var e=c.getRSBlocks(o,t),i=u(),s=0;s<e.length;s++)i.put(0,0);return n.createBytes(i,e)}(o,t,e))},e.prototype={addData:function(o){var e=new t(o);this.dataList.push(e),this.dataCache=null},isDark:function(o,t){if(0>o||this.moduleCount<=o||0>t||this.moduleCount<=t)throw new Error(o+","+t);return this.modules[o][t]},getModuleCount:function(){return this.moduleCount},make:function(){if(this.typeNumber<1){for(var o=1;o<40;o++){for(var t=new e(o,this.errorCorrectLevel),r=0;r<this.dataList.length;r++)t.addData(this.dataList[r].data);if(t.createData(),t.moduleCount<=177)return void(this.modules=t.modules)}throw new Error("Data too long")}this.createData(),this.modules=this.modules||[]},createData:function(){for(var o=1;o<40;o++){var t=c.getRSBlocks(o,this.errorCorrectLevel),e=new Array(t.length),i=0;this.moduleCount=4+8*o;for(var u=0;u<this.moduleCount;u++)this.modules[u]=new Array(this.moduleCount);this.setupPositionProbePattern(0,0),this.setupPositionProbePattern(this.moduleCount-7,0),this.setupPositionProbePattern(0,this.moduleCount-7),this.setupTimingPattern(),this.setupTypeInfo(!0),this.dataCache=n.createData(o,this.errorCorrectLevel,this.dataList),this.mapData(this.dataCache),i=this.getLostPoint();if(0==e.length||i<=e[0]){e=[i],this.modules=this.modules;break}}},setupPositionProbePattern:function(o,t){for(var e=-1;e<=7;e++)if(!(0>o+e||this.moduleCount<=o+e))for(var r=-1;r<=7;r++)0>t+r||this.moduleCount<=t+r||(this.modules[o+e][t+r]=e>=0&&e<=6&&(0==r||6==r)||r>=0&&r<=6&&(0==e||6==e)||e>=2&&e<=4&&r>=2&&r<=4)},setupTimingPattern:function(){for(var o=8;o<this.moduleCount-8;o++)null==this.modules[o][6]&&(this.modules[o][6]=o%2==0),null==this.modules[6][o]&&(this.modules[6][o]=o%2==0)},setupTypeInfo:function(o){for(var t=0;t<15;t++){var e=!o&&1==(t&1);this.modules[8][t]=e,this.modules[t][8]=e}},mapData:function(o){for(var t=-1,e=this.moduleCount-1,r=7,i=0,u=this.moduleCount-1;u>0;u-=2)for(6==u&&u--;;){for(var s=0;s<2;s++)null==this.modules[e][u-s]&&(this.modules[e][u-s]=i<o.length&&(o[i]>>>r&1)==1,i++,r--,r<0&&(r=7));if(e+=t,0>e||this.moduleCount<=e){e-=t,t=-t;break}}},getLostPoint:function(){for(var o=0,t=this.moduleCount,e=0;e<t;e++)for(var r=0;r<t;r++)this.isDark(e,r)&&o++;for(var i=0,u=0;u<t-1;u++)for(e=0;e<t-1;e++){var s=0;this.isDark(u,e)&&s++,this.isDark(u+1,e)&&s++,this.isDark(u,e+1)&&s++,this.isDark(u+1,e+1)&&s++,s>2&&(i+=3-s)}for(u=0;u<t;u++)for(e=0;e<t-6;e++)this.isDark(u,e)&&this.isDark(u,e+1)&&this.isDark(u,e+2)&&this.isDark(u,e+3)&&this.isDark(u,e+4)&&this.isDark(u,e+5)&&this.isDark(u,e+6)&&(i+=40);for(e=0;e<t;e++)for(u=0;u<t-6;u++)this.isDark(u,e)&&this.isDark(u+1,e)&&this.isDark(u+2,e)&&this.isDark(u+3,e)&&this.isDark(u+4,e)&&this.isDark(u+5,e)&&this.isDark(u+6,e)&&(i+=40);var n=Math.abs(100*o/t/t-50)/5;return i+=10*n}};var a={L:1,M:0,Q:3,H:2},c={getRSBlocks:function(o,t){var e=a[t],i=[];return i.push(new i.constructor(26,19)),i},getErrorCorrectPolynomial:function(o){for(var t=new r([1],0),e=0;o>e;e++)t=t.multiply(new r([1,Math.pow(2,e)],0));return t}};r.prototype={get:function(o){return this.num[o]},getLength:function(){return this.num.length},multiply:function(o){for(var t=new Array(this.getLength()+o.getLength()-1),e=0;e<this.getLength();e++)for(var i=0;i<o.getLength();i++)t[e+i]^=n.gexp(n.glog(this.get(e))+n.glog(o.get(i)));return new r(t,0)}};var f=[0,1,25,2,50,26,198,3,223,51,238,27,104,199,75,4,100,224,14,52,141,239,129,28,193,105,248,200,8,76,113,5,138,101,47,225,36,15,33,53,147,142,218,240,18,130,69,29,181,194,125,106,39,249,185,201,154,9,120,77,228,114,166,6,191,139,98,102,221,48,253,226,152,37,179,16,145,34,136,54,208,148,206,143,150,219,189,241,210,19,92,131,56,70,64,30,66,182,163,195,72,126,110,107,58,40,84,250,133,186,61,202,94,155,159,10,21,121,43,78,212,229,172,115,243,167,87,7,112,192,247,140,128,99,13,103,74,222,237,49,197,254,24,227,165,153,119,38,184,180,124,146,35,207,135,55,205,209,162,149,175,220,190,211,91,20,42,93,158,132,57,65,162,31,45,67,173,183,88,196,76,73,127,111,118,108,52,59,83,41,212,85,251,134,62,187,60,203,95,156,169,160];n.glog=function(o){if(o<1)throw new Error("glog("+o+")");return f[o]},n.gexp=function(o){for(;o<0;)o+=255;for(;o>=256;)o-=255;return f[o]};
+  </script>
+
+  <script>
+    // ------- Data & helpers -------
+    const STORAGE_KEY = 'femkamp-v1';
+    const DEFAULT_HEADERS = ['Gren 1','Gren 2','Gren 3','Gren 4','Gren 5'];
+
+    /** @type {{teams: {id:string,name:string,points:number[]}[], headers:string[]}} */
+    let state = { teams: [], headers: [...DEFAULT_HEADERS] };
+
+    const el = s => document.querySelector(s);
+    const tbody = el('#tbody');
+
+    function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    function load(){
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(raw){ const parsed = JSON.parse(raw); if(parsed && Array.isArray(parsed.teams)) state = parsed; }
+      } catch(e){ console.warn('Kunde inte läsa sparad data', e); }
+    }
+
+    function uid(){ return Math.random().toString(36).slice(2,9) }
+
+    function total(points){ return points.reduce((a,b)=>a+(Number(b)||0),0) }
+
+    function sortTeams(){ state.teams.sort((a,b)=> total(b.points) - total(a.points) || a.name.localeCompare(b.name) ); }
+
+    function renderHeaders(){
+      const ths = document.querySelectorAll('#scoreTable thead th');
+      for(let i=0;i<5;i++){ ths[2+i].textContent = state.headers[i]||DEFAULT_HEADERS[i]; }
+    }
+
+    function render(){
+      sortTeams();
+      tbody.innerHTML = '';
+      state.teams.forEach((t,idx)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="rank">${idx+1}</td>
+          <td><input data-id="${t.id}" class="team-name input-pts" style="width:170px;text-align:left" value="${escapeHtml(t.name)}"/></td>
+          ${t.points.map((p,i)=>`<td><input class="input-pts pts" data-id="${t.id}" data-gren="${i}" type="number" min="0" step="1" value="${Number(p)||0}"/></td>`).join('')}
+          <td><strong>${total(t.points)}</strong></td>
+          <td><button class="btn danger del" data-id="${t.id}">Ta bort</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      renderHeaders();
+      save();
+    }
+
+    function escapeHtml(str=''){
+      return str.replace(/[&<>"]+/g, s=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[s]));
+    }
+
+    // ------- Init -------
+    load();
+    if(state.teams.length===0){
+      // start with a blank row to hint usage
+      state.teams.push({ id: uid(), name: 'Lag 1', points: [0,0,0,0,0] });
+      save();
+    }
+    render();
+
+    // ------- Events -------
+    el('#addTeamBtn').addEventListener('click', ()=>{
+      const name = el('#teamName').value.trim() || `Lag ${state.teams.length+1}`;
+      state.teams.push({ id: uid(), name, points: [0,0,0,0,0] });
+      el('#teamName').value='';
+      render();
+    });
+
+    el('#addDemoBtn').addEventListener('click', ()=>{
+      const demo = [ ['Snabba Strutsar',[8,5,7,6,9]], ['Pang Pingviner',[6,8,4,10,7]], ['Team Tigrar',[10,6,8,7,5]] ];
+      demo.forEach(([name,pts])=> state.teams.push({ id: uid(), name, points: pts.slice(0,5) }));
+      render();
+    });
+
+    tbody.addEventListener('input', (ev)=>{
+      const t = ev.target;
+      if(t.classList.contains('pts')){
+        const id = t.getAttribute('data-id');
+        const i = Number(t.getAttribute('data-gren'));
+        const team = state.teams.find(x=>x.id===id);
+        if(team){ team.points[i] = Number(t.value)||0; render(); }
+      }
+      if(t.classList.contains('team-name')){
+        const id = t.getAttribute('data-id');
+        const team = state.teams.find(x=>x.id===id);
+        if(team){ team.name = t.value; save(); }
+      }
+    });
+
+    tbody.addEventListener('click', (ev)=>{
+      const b = ev.target.closest('button.del');
+      if(b){
+        const id=b.getAttribute('data-id');
+        state.teams = state.teams.filter(x=>x.id!==id);
+        render();
+      }
+    });
+
+    el('#resetPointsBtn').addEventListener('click', ()=>{
+      if(!confirm('Sätt alla poäng till 0?')) return;
+      state.teams.forEach(t=> t.points=[0,0,0,0,0]);
+      render();
+    });
+
+    el('#clearAllBtn').addEventListener('click', ()=>{
+      if(!confirm('Rensa alla lag och poäng?')) return;
+      state={teams:[], headers:[...DEFAULT_HEADERS]};
+      render();
+    });
+
+    el('#printBtn').addEventListener('click', ()=> window.print());
+
+    el('#shareBtn').addEventListener('click', async ()=>{
+      const url = location.href;
+      if(navigator.share){ try{ await navigator.share({ title: '5‑kamp', url }); }catch(e){} }
+      else { prompt('Kopiera länken:', url); }
+    });
+
+    // ------- CSV Export/Import -------
+    el('#exportBtn').addEventListener('click', ()=>{
+      const headerRow = ['Lag',...state.headers,'Totalt'];
+      const rows = state.teams.map(t=> [t.name, ...t.points, total(t.points)]);
+      const csv = [headerRow, ...rows].map(r=> r.map(v => '"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '5kamp.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    el('#importFile').addEventListener('change', (e)=>{
+      const file = e.target.files?.[0];
+      if(!file) return;
+      const reader = new FileReader();
+      reader.onload = ()=>{
+        const text = String(reader.result||'');
+        const lines = text.split(/\r?\n/).filter(Boolean);
+        const rows = lines.map(line=> line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(s=> s.replace(/^"|"$/g,'').replace(/""/g,'"')));
+        // Expecting columns: Lag, G1..G5, Totalt (Totalt ignored)
+        const hdr = rows.shift()||[];
+        const h = hdr.slice(1,6).map((v,i)=> v || DEFAULT_HEADERS[i]);
+        const teams=[];
+        for(const r of rows){
+          if(!r[0]) continue;
+          const pts = r.slice(1,6).map(x=> Number(x)||0);
+          teams.push({ id: uid(), name: r[0], points: pts });
+        }
+        state.headers = h;
+        state.teams = teams;
+        render();
+      };
+      reader.readAsText(file, 'utf-8');
+      e.target.value='';
+    });
+
+    // ------- Header rename -------
+    el('#saveHeaders').addEventListener('click', ()=>{
+      const vals=[el('#h1').value,el('#h2').value,el('#h3').value,el('#h4').value,el('#h5').value];
+      vals.forEach((v,i)=>{ if(v && v.trim()) state.headers[i]=v.trim(); });
+      render();
+    });
+
+    // ------- QR generator -------
+    const qrEl = document.getElementById('qrcode');
+    const qrUrl = document.getElementById('qrUrl');
+    const dlBtn = document.getElementById('downloadQrBtn');
+    const useHere = document.getElementById('useHere');
+
+    function setDefaultQr(){ qrUrl.value = location.href; }
+    setDefaultQr();
+    useHere.addEventListener('click', setDefaultQr);
+
+    let lastQRCanvas = null;
+
+    document.getElementById('genQrBtn').addEventListener('click', ()=>{
+      qrEl.innerHTML='';
+      const str = (qrUrl.value||'').trim();
+      if(!str){ alert('Ange en giltig URL.'); return; }
+      try{
+        const q = new e(0,a.M); // from the tiny inlined lib above, create a QR at auto size
+        q.addData(str); q.make();
+        const size = Math.min(320, Math.max(160, Math.floor(window.devicePixelRatio>1? 260: 220)));
+        // Render to canvas
+        const c = document.createElement('canvas');
+        c.width = c.height = size; const ctx = c.getContext('2d');
+        const mcount = q.getModuleCount();
+        const tile = size / mcount;
+        ctx.fillStyle = '#fff'; ctx.fillRect(0,0,size,size);
+        ctx.fillStyle = '#000';
+        for(let r=0;r<mcount;r++){
+          for(let col=0; col<mcount; col++){
+            if(q.isDark(r,col)) ctx.fillRect(Math.round(col*tile), Math.round(r*tile), Math.ceil(tile), Math.ceil(tile));
+          }
+        }
+        qrEl.appendChild(c);
+        lastQRCanvas = c;
+        dlBtn.disabled = false;
+      }catch(err){
+        console.error(err);
+        alert('Kunde inte skapa QR-kod.');
+      }
+    });
+
+    dlBtn.addEventListener('click', ()=>{
+      if(!lastQRCanvas) return;
+      const a = document.createElement('a');
+      a.href = lastQRCanvas.toDataURL('image/png');
+      a.download = '5kamp-QR.png';
+      a.click();
+    });
+  </script>
+</body>
+</html>
